@@ -168,6 +168,7 @@ async function syncSession() {
   if (accessReady) await load(version);
 }
 
+// LOGIN
 $('login').onsubmit = async (event) => {
   event.preventDefault();
 
@@ -184,6 +185,37 @@ $('login').onsubmit = async (event) => {
   }
 };
 
+// FORGOT PASSWORD BUTTON
+const forgotButton = document.createElement('button');
+forgotButton.type = 'button';
+forgotButton.textContent = 'Forgot Password?';
+forgotButton.style.marginTop = '10px';
+$('login').append(forgotButton);
+
+forgotButton.onclick = async () => {
+  const email = $('email').value.trim();
+
+  if (!email) {
+    $('auth-message').textContent =
+      'Enter your email address first.';
+    $('email').focus();
+    return;
+  }
+
+  forgotButton.disabled = true;
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${window.location.origin}/`
+  });
+
+  forgotButton.disabled = false;
+
+  $('auth-message').textContent = error
+    ? error.message
+    : 'Password reset email requested. Check your Gmail inbox and Spam folder.';
+};
+
+// REGISTER
 $('register').onclick = async () => {
   if (!$('login').reportValidity()) return;
 
@@ -213,6 +245,7 @@ $('register').onclick = async () => {
   if (!error) $('password').value = '';
 };
 
+// LOGOUT
 $('logout').onclick = async () => {
   const { error } = await supabase.auth.signOut();
 
@@ -223,6 +256,7 @@ $('logout').onclick = async () => {
   }
 };
 
+// STUDENT FORM
 $('student-form').onsubmit = async (event) => {
   event.preventDefault();
 
@@ -270,10 +304,12 @@ $('student-form').onsubmit = async (event) => {
   say('Student saved.');
 };
 
+// OTHER BUTTONS
 $('clear').onclick = clearForm;
 $('refresh').onclick = () => load();
 $('search').oninput = render;
 
+// COURSE REPORT
 $('count').onclick = async () => {
   if (!$('course').value) {
     return say('Choose a course first.');
@@ -291,7 +327,34 @@ $('count').onclick = async () => {
     : `Total students: ${data}`;
 };
 
-supabase.auth.onAuthStateChange(() => {
+// AUTH STATE AND PASSWORD RECOVERY
+supabase.auth.onAuthStateChange((event) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    setTimeout(async () => {
+      const newPassword = prompt(
+        'Enter your new password (at least 8 characters):'
+      );
+
+      if (!newPassword || newPassword.length < 8) {
+        $('auth-message').textContent =
+          'Password update cancelled or password is too short. Request another reset link.';
+        return;
+      }
+
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword
+      });
+
+      $('auth-message').textContent = error
+        ? error.message
+        : 'Password updated successfully. You can now sign in.';
+
+      if (!error) await syncSession();
+    }, 0);
+
+    return;
+  }
+
   setTimeout(() => {
     syncSession().catch((e) => say(e.message));
   }, 0);
